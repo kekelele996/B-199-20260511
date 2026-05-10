@@ -31,7 +31,7 @@
         <el-table-column label="操作" width="200">
           <template #default="scope">
             <el-button size="small" @click="handleEdit(scope.row)">编辑</el-button>
-            <el-button size="small" type="danger" plain @click="handleDelete(scope.row)">删除</el-button>
+            <el-button size="small" type="danger" plain @click="handleDelete(scope.row, { confirmMessage: '确定要删除该用户吗？' })">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -47,7 +47,6 @@
       </div>
     </el-card>
 
-    <!-- User Form Dialog -->
     <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑用户' : '新增用户'" width="500px">
       <el-form :model="form" label-width="100px" :rules="rules" ref="userFormRef">
         <el-form-item label="用户名" prop="username">
@@ -82,30 +81,9 @@
 
 <script setup>
 import { ref, onMounted, reactive } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import axios from 'axios'
+import { useCrud } from '../composables/useCrud'
 
-const loading = ref(false)
-const tableData = ref([])
-const total = ref(0)
-const pageSize = ref(10)
-const currentPage = ref(1)
-const dialogVisible = ref(false)
-const isEdit = ref(false)
 const userFormRef = ref(null)
-
-const searchForm = reactive({
-  username: ''
-})
-
-const form = reactive({
-  id: null,
-  username: '',
-  password: '',
-  realName: '',
-  role: '',
-  department: ''
-})
 
 const rules = {
   username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
@@ -113,6 +91,25 @@ const rules = {
   role: [{ required: true, message: '请选择角色', trigger: 'change' }],
   department: [{ required: true, message: '请输入部门', trigger: 'blur' }]
 }
+
+const {
+  loading,
+  tableData,
+  total,
+  pageSize,
+  searchForm,
+  dialogVisible,
+  isEdit,
+  form,
+  fetchData,
+  handlePageChange,
+  handleAdd: crudAdd,
+  handleEdit: crudEdit,
+  handleDelete,
+  submitForm
+} = useCrud('/user', {
+  transformSearchParams: (params) => ({ username: params.username })
+})
 
 const getRoleType = (role) => {
   const map = {
@@ -132,75 +129,19 @@ const getRoleText = (role) => {
   return map[role] || role
 }
 
-const fetchData = async () => {
-  loading.value = true
-  try {
-    const res = await axios.get('/api/user/list', {
-      params: {
-        page: currentPage.value,
-        size: pageSize.value,
-        username: searchForm.username
-      }
-    })
-    if (res.data.code === 200) {
-      tableData.value = res.data.data.records
-      total.value = res.data.data.total
-    }
-  } catch (error) {
-    ElMessage.error('获取数据失败')
-  } finally {
-    loading.value = false
-  }
-}
-
-const handlePageChange = (page) => {
-  currentPage.value = page
-  fetchData()
-}
-
 const handleAdd = () => {
-  isEdit.value = false
-  form.id = null
-  form.username = ''
-  form.password = ''
-  form.realName = ''
-  form.role = 'EMPLOYEE'
-  form.department = ''
-  dialogVisible.value = true
+  crudAdd({
+    username: '',
+    password: '',
+    realName: '',
+    role: 'EMPLOYEE',
+    department: ''
+  })
 }
 
 const handleEdit = (row) => {
-  isEdit.value = true
-  form.id = row.id
-  form.username = row.username
-  form.password = row.password // Usually backend doesn't return password or we shouldn't show it. But for simple edit we might need to handle it.
-  // Ideally, password should be empty on edit, and only updated if user enters something. 
-  // But given current simple implementation, let's just populate it or leave it. 
-  // Wait, if I send password back, it will update password. 
-  // Let's assume user wants to change password too.
-  form.realName = row.realName
-  form.role = row.role
-  form.department = row.department
-  dialogVisible.value = true
-}
-
-const handleDelete = (row) => {
-  ElMessageBox.confirm('确定要删除该用户吗？', '提示', {
-    confirmButtonText: '确定',
-    cancelButtonText: '取消',
-    type: 'warning'
-  }).then(async () => {
-    try {
-      const res = await axios.delete(`/api/user/${row.id}`)
-      if (res.data.code === 200) {
-        ElMessage.success('删除成功')
-        fetchData()
-      } else {
-        ElMessage.error(res.data.message || '删除失败')
-      }
-    } catch (error) {
-      ElMessage.error('删除失败')
-    }
+  crudEdit(row, {
+    password: ''
   })
 }
 
@@ -209,26 +150,14 @@ const handleSubmit = async () => {
   
   await userFormRef.value.validate(async (valid) => {
     if (valid) {
-      try {
-        const url = isEdit.value ? '/api/user/update' : '/api/user/add'
-        const res = await axios.post(url, form)
-        if (res.data.code === 200) {
-          ElMessage.success(isEdit.value ? '更新成功' : '新增成功')
-          dialogVisible.value = false
-          fetchData()
-        } else {
-          ElMessage.error(res.data.message || '操作失败')
-        }
-      } catch (error) {
-        ElMessage.error('操作失败')
-      }
+      submitForm({
+        successMessage: isEdit.value ? '更新成功' : '新增成功'
+      })
     }
   })
 }
 
-onMounted(() => {
-  fetchData()
-})
+onMounted(fetchData)
 </script>
 
 <style scoped>

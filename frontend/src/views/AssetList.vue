@@ -13,7 +13,7 @@
         </el-form-item>
         <el-form-item label="分类">
             <el-select v-model="searchForm.categoryId" placeholder="全部分类" clearable style="width: 150px">
-                <el-option v-for="item in categoryList" :key="item.id" :label="item.name" :value="item.id" />
+                <el-option v-for="item in categoryDict.data" :key="item.id" :label="item.name" :value="item.id" />
             </el-select>
         </el-form-item>
         <el-form-item label="状态">
@@ -29,7 +29,7 @@
         </el-form-item>
         <el-form-item>
           <el-button type="primary" @click="fetchData">查询</el-button>
-          <el-button v-if="user.role === 'ADMIN'" type="success" @click="handleAdd">新增资产</el-button>
+          <el-button v-if="isAdmin()" type="success" @click="handleAdd">新增资产</el-button>
         </el-form-item>
       </el-form>
 
@@ -39,7 +39,7 @@
         <el-table-column prop="serialNumber" label="序列号" width="120" />
         <el-table-column prop="categoryName" label="分类" width="120">
              <template #default="scope">
-                {{ getCategoryName(scope.row.categoryId) }}
+                {{ categoryDict.lookup(scope.row.categoryId) }}
              </template>
         </el-table-column>
         <el-table-column prop="model" label="型号" width="120" />
@@ -55,11 +55,11 @@
         <el-table-column label="操作" width="300">
           <template #default="scope">
             <el-button-group>
-              <el-button v-if="user.role === 'ADMIN'" size="small" @click="handleEdit(scope.row)">编辑</el-button>
-              <el-button v-if="scope.row.status === 'NORMAL' && (user.role === 'ADMIN' || user.role === 'EMPLOYEE')" size="small" type="success" @click="handleBorrow(scope.row)">借用</el-button>
-              <el-button v-if="scope.row.status === 'NORMAL' && (user.role === 'ADMIN' || user.role === 'EMPLOYEE')" size="small" type="warning" @click="handleMaintain(scope.row)">维修</el-button>
-              <el-button v-if="scope.row.status === 'NORMAL' && user.role === 'ADMIN'" size="small" type="danger" @click="handleScrap(scope.row)">报废</el-button>
-              <el-button v-if="user.role === 'ADMIN'" size="small" type="danger" plain @click="handleDelete(scope.row)">删除</el-button>
+              <el-button v-if="isAdmin()" size="small" @click="handleEdit(scope.row)">编辑</el-button>
+              <el-button v-if="scope.row.status === 'NORMAL' && canBorrow()" size="small" type="success" @click="handleBorrow(scope.row)">借用</el-button>
+              <el-button v-if="scope.row.status === 'NORMAL' && canBorrow()" size="small" type="warning" @click="handleMaintain(scope.row)">维修</el-button>
+              <el-button v-if="scope.row.status === 'NORMAL' && isAdmin()" size="small" type="danger" @click="handleScrap(scope.row)">报废</el-button>
+              <el-button v-if="isAdmin()" size="small" type="danger" plain @click="handleDelete(scope.row)">删除</el-button>
             </el-button-group>
           </template>
         </el-table-column>
@@ -76,7 +76,6 @@
       </div>
     </el-card>
 
-    <!-- Asset Form Dialog -->
     <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑资产' : '新增资产'" width="50%">
       <el-form :model="form" label-width="120px">
         <el-form-item label="资产编号">
@@ -88,7 +87,7 @@
         <el-form-item label="分类">
             <el-select v-model="form.categoryId" placeholder="请选择分类" style="width: 100%">
                 <el-option
-                    v-for="item in categoryList"
+                    v-for="item in categoryDict.data"
                     :key="item.id"
                     :label="item.name"
                     :value="item.id"
@@ -130,12 +129,11 @@
       <template #footer>
         <span class="dialog-footer">
           <el-button @click="dialogVisible = false">取消</el-button>
-          <el-button type="primary" @click="submitForm">确定</el-button>
+          <el-button type="primary" @click="submitAssetForm">确定</el-button>
         </span>
       </template>
     </el-dialog>
 
-    <!-- Borrow Dialog -->
     <el-dialog v-model="borrowVisible" title="借用资产" width="40%">
       <el-form :model="borrowForm" label-width="100px">
         <el-form-item label="借用人">
@@ -147,13 +145,13 @@
                 remote
                 :remote-method="remoteSearchUser"
                 :loading="userLoading"
-                :disabled="user.role === 'EMPLOYEE'"
+                :disabled="isEmployee()"
             >
                 <el-option
-                    v-for="user in userList"
-                    :key="user.id"
-                    :label="`${user.realName} (${user.username})`"
-                    :value="user.id"
+                    v-for="u in userSearchList"
+                    :key="u.id"
+                    :label="`${u.realName} (${u.username})`"
+                    :value="u.id"
                 />
             </el-select>
         </el-form-item>
@@ -176,7 +174,6 @@
       </template>
     </el-dialog>
 
-    <!-- Maintenance Dialog -->
     <el-dialog v-model="maintainVisible" title="报修资产" width="40%">
       <el-form :model="maintainForm" label-width="100px">
         <el-form-item label="故障描述">
@@ -189,7 +186,6 @@
       </template>
     </el-dialog>
 
-    <!-- Scrap Dialog -->
     <el-dialog v-model="scrapVisible" title="申请报废" width="40%">
       <el-form :model="scrapForm" label-width="100px">
         <el-form-item label="报废原因">
@@ -206,39 +202,34 @@
 </template>
 
 <script setup>
-import { ref, onMounted, reactive } from 'vue'
-import axios from 'axios'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ref, reactive, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
+import { useCrud } from '../composables/useCrud'
+import { useDictionary } from '../composables/useDictionary'
+import { useAuth } from '../composables/useAuth'
+import { api, handleResponse } from '../utils/request'
 
-const loading = ref(false)
-const tableData = ref([])
-const total = ref(0)
-const pageSize = ref(10)
-const currentPage = ref(1)
-const searchForm = reactive({ name: '', categoryId: null, status: '', departmentId: '' })
-const user = JSON.parse(localStorage.getItem('user') || '{}')
-
-// Dictionaries
-const categoryList = ref([])
-const userList = ref([])
+const { isAdmin, isEmployee, user } = useAuth()
+const categoryDict = useDictionary('/category/list', { cacheKey: 'categories' })
+const userSearchList = ref([])
 const userLoading = ref(false)
 
-const dialogVisible = ref(false)
-const isEdit = ref(false)
-const form = reactive({
-    id: null,
-    assetNo: '',
-    name: '',
-    categoryId: null,
-    model: '',
-    serialNumber: '',
-    departmentId: '',
-    supplier: '',
-    price: 0,
-    usefulLife: null,
-    location: '',
-    purchaseDate: ''
-})
+const {
+  loading,
+  tableData,
+  total,
+  pageSize,
+  searchForm,
+  dialogVisible,
+  isEdit,
+  form,
+  fetchData,
+  handlePageChange,
+  handleAdd: crudAdd,
+  handleEdit: crudEdit,
+  handleDelete,
+  submitForm
+} = useCrud('/asset')
 
 const borrowVisible = ref(false)
 const borrowForm = reactive({ assetId: null, userId: null, returnDate: null, remarks: '' })
@@ -249,60 +240,16 @@ const maintainForm = reactive({ assetId: null, description: '' })
 const scrapVisible = ref(false)
 const scrapForm = reactive({ assetId: null, reason: '' })
 
-const fetchDictionaries = async () => {
-    try {
-        const catRes = await axios.get('/api/category/list')
-        if (catRes.data.code === 200) {
-            categoryList.value = catRes.data.data
-        }
-        // Initial load of users (top 50)
-        remoteSearchUser('')
-    } catch (error) {
-        console.error('Failed to load dictionaries', error)
-    }
-}
-
 const remoteSearchUser = async (query) => {
-    userLoading.value = true
-    try {
-        const res = await axios.get('/api/user/search', {
-            params: { keyword: query }
-        })
-        if (res.data.code === 200) {
-            userList.value = res.data.data
-        }
-    } catch (error) {
-        console.error('Failed to search users', error)
-    } finally {
-        userLoading.value = false
-    }
-}
-
-const getCategoryName = (id) => {
-    const cat = categoryList.value.find(c => c.id === id)
-    return cat ? cat.name : id
-}
-
-const fetchData = async () => {
-  loading.value = true
+  userLoading.value = true
   try {
-    const res = await axios.get('/api/asset/list', {
-      params: { page: currentPage.value, size: pageSize.value, name: searchForm.name }
+    const res = await api.get('/user/search', { params: { keyword: query } })
+    handleResponse(res, (data) => {
+      userSearchList.value = data
     })
-    if (res.data.code === 200) {
-      tableData.value = res.data.data.records
-      total.value = res.data.data.total
-    }
-  } catch (error) {
-    ElMessage.error('获取数据失败')
   } finally {
-    loading.value = false
+    userLoading.value = false
   }
-}
-
-const handlePageChange = (val) => {
-  currentPage.value = val
-  fetchData()
 }
 
 const getStatusType = (status) => {
@@ -325,142 +272,98 @@ const getStatusText = (status) => {
     return map[status] || status
 }
 
+const canBorrow = () => isAdmin() || isEmployee()
+
 const handleAdd = () => {
-    isEdit.value = false
-    Object.assign(form, { id: null, assetNo: '', name: '', categoryId: null, model: '', price: 0, location: '', purchaseDate: '' })
-    dialogVisible.value = true
+  crudAdd({
+    assetNo: '',
+    name: '',
+    categoryId: null,
+    model: '',
+    serialNumber: '',
+    departmentId: '',
+    supplier: '',
+    price: 0,
+    usefulLife: null,
+    location: '',
+    purchaseDate: ''
+  })
 }
 
 const handleEdit = (row) => {
-    isEdit.value = true
-    Object.assign(form, row)
-    dialogVisible.value = true
+  crudEdit(row)
 }
 
-const submitForm = async () => {
-    if(!form.categoryId) {
-         ElMessage.warning('请选择分类')
-         return
-    }
-    try {
-        const url = isEdit.value ? '/api/asset/update' : '/api/asset/add'
-        const res = await axios.post(url, form)
-        if (res.data.code === 200) {
-            ElMessage.success('操作成功')
-            dialogVisible.value = false
-            fetchData()
-        } else {
-            ElMessage.error(res.data.message)
-        }
-    } catch (error) {
-        ElMessage.error('操作失败')
-    }
+const submitAssetForm = async () => {
+  if (!form.categoryId) {
+    ElMessage.warning('请选择分类')
+    return
+  }
+  submitForm()
 }
 
-const handleDelete = (row) => {
-    ElMessageBox.confirm('确认删除该资产?')
-        .then(async () => {
-            try {
-                const res = await axios.delete(`/api/asset/${row.id}`)
-                if (res.data.code === 200) {
-                    ElMessage.success('删除成功')
-                    fetchData()
-                } else {
-                    ElMessage.error(res.data.message)
-                }
-            } catch (error) {
-                ElMessage.error('删除失败')
-            }
-        })
-        .catch(() => {})
-}
-
-// Borrow Logic
 const handleBorrow = (row) => {
-    borrowForm.assetId = row.id
-    if (user.role === 'EMPLOYEE') {
-        borrowForm.userId = user.id
-    } else {
-        borrowForm.userId = null
-    }
-    borrowForm.returnDate = null
-    borrowForm.remarks = ''
-    borrowVisible.value = true
+  borrowForm.assetId = row.id
+  borrowForm.userId = isEmployee() ? user.id : null
+  borrowForm.returnDate = null
+  borrowForm.remarks = ''
+  borrowVisible.value = true
 }
 
 const submitBorrow = async () => {
-    if (!borrowForm.userId) {
-        ElMessage.warning('请选择借用人')
-        return
-    }
-    try {
-        const res = await axios.post('/api/borrow/apply', borrowForm)
-        if (res.data.code === 200) {
-            ElMessage.success('借用申请已提交')
-            borrowVisible.value = false
-            fetchData()
-        } else {
-            ElMessage.error(res.data.message)
-        }
-    } catch (error) {
-        ElMessage.error('操作失败')
-    }
+  if (!borrowForm.userId) {
+    ElMessage.warning('请选择借用人')
+    return
+  }
+  const res = await api.post('/borrow/apply', borrowForm)
+  if (handleResponse(res, null, '操作失败')) {
+    ElMessage.success('借用申请已提交')
+    borrowVisible.value = false
+    fetchData()
+  }
 }
 
-// Maintenance Logic
 const handleMaintain = (row) => {
-    maintainForm.assetId = row.id
-    maintainForm.description = ''
-    maintainVisible.value = true
+  maintainForm.assetId = row.id
+  maintainForm.description = ''
+  maintainVisible.value = true
 }
 
 const submitMaintain = async () => {
-    if (!maintainForm.description) {
-        ElMessage.warning('请输入故障描述')
-        return
-    }
-    try {
-        const res = await axios.post('/api/maintenance/report', maintainForm)
-        if (res.data.code === 200) {
-            ElMessage.success('报修成功')
-            maintainVisible.value = false
-            fetchData()
-        } else {
-            ElMessage.error(res.data.message)
-        }
-    } catch (error) {
-        ElMessage.error('操作失败')
-    }
+  if (!maintainForm.description) {
+    ElMessage.warning('请输入故障描述')
+    return
+  }
+  const res = await api.post('/maintenance/report', maintainForm)
+  if (handleResponse(res, null, '操作失败')) {
+    ElMessage.success('报修成功')
+    maintainVisible.value = false
+    fetchData()
+  }
 }
 
-// Scrap Logic
 const handleScrap = (row) => {
-    scrapForm.assetId = row.id
-    scrapForm.reason = ''
-    scrapVisible.value = true
+  scrapForm.assetId = row.id
+  scrapForm.reason = ''
+  scrapVisible.value = true
 }
 
 const submitScrap = async () => {
-    if (!scrapForm.reason) {
-        ElMessage.warning('请输入报废原因')
-        return
-    }
-    try {
-        const res = await axios.post('/api/scrap/apply', scrapForm)
-        if (res.data.code === 200) {
-            ElMessage.success('报废申请已提交')
-            scrapVisible.value = false
-            fetchData()
-        } else {
-            ElMessage.error(res.data.message)
-        }
-    } catch (error) {
-        ElMessage.error('操作失败')
-    }
+  if (!scrapForm.reason) {
+    ElMessage.warning('请输入报废原因')
+    return
+  }
+  const res = await api.post('/scrap/apply', scrapForm)
+  if (handleResponse(res, null, '操作失败')) {
+    ElMessage.success('报废申请已提交')
+    scrapVisible.value = false
+    fetchData()
+  }
 }
 
-onMounted(() => {
-  fetchDictionaries()
+onMounted(async () => {
+  await categoryDict.load()
+  remoteSearchUser('')
   fetchData()
 })
 </script>

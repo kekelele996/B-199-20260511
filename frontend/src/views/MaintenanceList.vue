@@ -15,12 +15,21 @@
         <el-table-column prop="vendor" label="维修商" />
         <el-table-column prop="status" label="状态">
            <template #default="scope">
-              <el-tag :type="scope.row.status === 'PENDING' ? 'warning' : 'success'">{{ scope.row.status === 'PENDING' ? '维修中' : '已完成' }}</el-tag>
+              <el-tag :type="scope.row.status === 'PENDING' ? 'warning' : 'success'">
+                {{ scope.row.status === 'PENDING' ? '维修中' : '已完成' }}
+              </el-tag>
            </template>
         </el-table-column>
         <el-table-column label="操作" width="150">
           <template #default="scope">
-            <el-button v-if="scope.row.status === 'PENDING' && user.role === 'ADMIN'" size="small" type="primary" @click="handleComplete(scope.row)">完成维修</el-button>
+            <el-button 
+              v-if="scope.row.status === 'PENDING' && isAdmin()" 
+              size="small" 
+              type="primary" 
+              @click="handleComplete(scope.row)"
+            >
+              完成维修
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -54,67 +63,43 @@
 </template>
 
 <script setup>
-import { ref, onMounted, reactive } from 'vue'
-import axios from 'axios'
-import { ElMessage } from 'element-plus'
+import { onMounted } from 'vue'
+import { useCrud } from '../composables/useCrud'
+import { useActionDialog } from '../composables/useAction'
+import { useAuth } from '../composables/useAuth'
+import { executeAction } from '../composables/useAction'
 
-const loading = ref(false)
-const tableData = ref([])
-const total = ref(0)
-const pageSize = ref(10)
-const currentPage = ref(1)
-const user = JSON.parse(localStorage.getItem('user') || '{}')
+const { isAdmin } = useAuth()
 
-const dialogVisible = ref(false)
-const form = reactive({ id: null, cost: 0, vendor: '' })
+const {
+  loading,
+  tableData,
+  total,
+  pageSize,
+  fetchData,
+  handlePageChange
+} = useCrud('/maintenance')
 
-const fetchData = async () => {
-  loading.value = true
-  try {
-    const res = await axios.get('/api/maintenance/list', {
-      params: { page: currentPage.value, size: pageSize.value }
-    })
-    if (res.data.code === 200) {
-      tableData.value = res.data.data.records
-      total.value = res.data.data.total
-    }
-  } catch (error) {
-    ElMessage.error('获取数据失败')
-  } finally {
-    loading.value = false
-  }
-}
-
-const handlePageChange = (val) => {
-  currentPage.value = val
-  fetchData()
-}
+const { visible: dialogVisible, form, open: openDialog, close: closeDialog } = useActionDialog()
 
 const handleComplete = (row) => {
-    form.id = row.id
-    form.cost = 0
-    form.vendor = ''
-    dialogVisible.value = true
+  openDialog({ id: row.id, cost: 0, vendor: '' })
 }
 
 const submitComplete = async () => {
-    try {
-        const res = await axios.post('/api/maintenance/complete', form)
-        if (res.data.code === 200) {
-            ElMessage.success('维修已完成')
-            dialogVisible.value = false
-            fetchData()
-        } else {
-            ElMessage.error(res.data.message)
-        }
-    } catch (error) {
-        ElMessage.error('操作失败')
+  const success = await executeAction({
+    url: '/maintenance/complete',
+    data: { ...form },
+    successMessage: '维修已完成',
+    onSuccess: () => {
+      closeDialog()
+      fetchData()
     }
+  })
+  if (success) closeDialog()
 }
 
-onMounted(() => {
-  fetchData()
-})
+onMounted(fetchData)
 </script>
 
 <style scoped>
