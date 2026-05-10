@@ -2,6 +2,7 @@ package com.company.asset.controller;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.company.asset.common.PageHelper;
 import com.company.asset.common.Result;
 import com.company.asset.entity.User;
 import com.company.asset.service.UserService;
@@ -22,13 +23,11 @@ public class UserController {
     public Result<Page<User>> list(@RequestParam(defaultValue = "1") Integer page,
                                    @RequestParam(defaultValue = "10") Integer size,
                                    @RequestParam(required = false) String username) {
-        Page<User> pageParam = new Page<>(page, size);
-        QueryWrapper<User> queryWrapper = new QueryWrapper<>();
-        if (username != null && !username.isEmpty()) {
-            queryWrapper.like("username", username);
-        }
-        queryWrapper.orderByDesc("create_time");
-        return Result.success(userService.page(pageParam, queryWrapper));
+        Page<User> result = PageHelper.paginate(userService, page, size, w -> {
+            if (username != null && !username.isEmpty()) w.like("username", username);
+            w.orderByDesc("create_time");
+        });
+        return Result.success(result);
     }
 
     @GetMapping("/search")
@@ -37,7 +36,7 @@ public class UserController {
         if (keyword != null && !keyword.isEmpty()) {
             queryWrapper.and(wrapper -> wrapper.like("username", keyword).or().like("real_name", keyword));
         }
-        queryWrapper.last("limit 50"); // Limit results to prevent huge payload
+        queryWrapper.last("limit 50");
         return Result.success(userService.list(queryWrapper));
     }
 

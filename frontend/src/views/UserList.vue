@@ -12,7 +12,7 @@
           <el-input v-model="searchForm.username" placeholder="请输入用户名" />
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" @click="fetchData">查询</el-button>
+          <el-button type="primary" @click="handleSearch">查询</el-button>
           <el-button type="success" @click="handleAdd">新增用户</el-button>
         </el-form-item>
       </el-form>
@@ -23,7 +23,7 @@
         <el-table-column prop="realName" label="真实姓名" />
         <el-table-column prop="role" label="角色">
            <template #default="scope">
-              <el-tag :type="getRoleType(scope.row.role)">{{ getRoleText(scope.row.role) }}</el-tag>
+              <el-tag :type="getStatusInfo(ROLE_MAP, scope.row.role).type">{{ getStatusInfo(ROLE_MAP, scope.row.role).text }}</el-tag>
            </template>
         </el-table-column>
         <el-table-column prop="department" label="部门" />
@@ -81,30 +81,25 @@
 </template>
 
 <script setup>
-import { ref, onMounted, reactive } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import axios from 'axios'
+import { ref, reactive, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
+import { usePageList } from '../composables/usePageList'
+import { useConfirmAction } from '../composables/useConfirmAction'
+import { ROLE_MAP, getStatusInfo } from '../utils/statusMaps'
+import request from '../utils/request'
 
-const loading = ref(false)
-const tableData = ref([])
-const total = ref(0)
-const pageSize = ref(10)
-const currentPage = ref(1)
+const { loading, tableData, total, pageSize, fetchData, handlePageChange } = usePageList('/api/user/list', {
+  buildParams: () => ({ username: searchForm.username || undefined })
+})
+const { confirmAndExecute } = useConfirmAction()
+
+const searchForm = reactive({ username: '' })
 const dialogVisible = ref(false)
 const isEdit = ref(false)
 const userFormRef = ref(null)
 
-const searchForm = reactive({
-  username: ''
-})
-
 const form = reactive({
-  id: null,
-  username: '',
-  password: '',
-  realName: '',
-  role: '',
-  department: ''
+  id: null, username: '', password: '', realName: '', role: '', department: ''
 })
 
 const rules = {
@@ -114,120 +109,49 @@ const rules = {
   department: [{ required: true, message: '请输入部门', trigger: 'blur' }]
 }
 
-const getRoleType = (role) => {
-  const map = {
-    'ADMIN': 'danger',
-    'MANAGER': 'warning',
-    'EMPLOYEE': 'success'
-  }
-  return map[role] || 'info'
-}
-
-const getRoleText = (role) => {
-  const map = {
-    'ADMIN': '行政部门',
-    'MANAGER': '用户',
-    'EMPLOYEE': '普通员工'
-  }
-  return map[role] || role
-}
-
-const fetchData = async () => {
-  loading.value = true
-  try {
-    const res = await axios.get('/api/user/list', {
-      params: {
-        page: currentPage.value,
-        size: pageSize.value,
-        username: searchForm.username
-      }
-    })
-    if (res.data.code === 200) {
-      tableData.value = res.data.data.records
-      total.value = res.data.data.total
-    }
-  } catch (error) {
-    ElMessage.error('获取数据失败')
-  } finally {
-    loading.value = false
-  }
-}
-
-const handlePageChange = (page) => {
-  currentPage.value = page
+const handleSearch = () => {
   fetchData()
 }
 
 const handleAdd = () => {
-  isEdit.value = false
-  form.id = null
-  form.username = ''
-  form.password = ''
-  form.realName = ''
-  form.role = 'EMPLOYEE'
-  form.department = ''
-  dialogVisible.value = true
+    isEdit.value = false
+    Object.assign(form, { id: null, username: '', password: '', realName: '', role: 'EMPLOYEE', department: '' })
+    dialogVisible.value = true
 }
 
 const handleEdit = (row) => {
-  isEdit.value = true
-  form.id = row.id
-  form.username = row.username
-  form.password = row.password // Usually backend doesn't return password or we shouldn't show it. But for simple edit we might need to handle it.
-  // Ideally, password should be empty on edit, and only updated if user enters something. 
-  // But given current simple implementation, let's just populate it or leave it. 
-  // Wait, if I send password back, it will update password. 
-  // Let's assume user wants to change password too.
-  form.realName = row.realName
-  form.role = row.role
-  form.department = row.department
-  dialogVisible.value = true
+    isEdit.value = true
+    Object.assign(form, row)
+    dialogVisible.value = true
 }
 
 const handleDelete = (row) => {
-  ElMessageBox.confirm('确定要删除该用户吗？', '提示', {
-    confirmButtonText: '确定',
-    cancelButtonText: '取消',
-    type: 'warning'
-  }).then(async () => {
-    try {
-      const res = await axios.delete(`/api/user/${row.id}`)
-      if (res.data.code === 200) {
-        ElMessage.success('删除成功')
-        fetchData()
-      } else {
-        ElMessage.error(res.data.message || '删除失败')
-      }
-    } catch (error) {
-      ElMessage.error('删除失败')
-    }
-  })
+    confirmAndExecute({
+        message: '确定要删除该用户吗？',
+        url: `/api/user/${row.id}`,
+        method: 'delete',
+        successMsg: '删除成功',
+        onSuccess: fetchData
+    })
 }
 
 const handleSubmit = async () => {
-  if (!userFormRef.value) return
-  
-  await userFormRef.value.validate(async (valid) => {
-    if (valid) {
-      try {
-        const url = isEdit.value ? '/api/user/update' : '/api/user/add'
-        const res = await axios.post(url, form)
-        if (res.data.code === 200) {
-          ElMessage.success(isEdit.value ? '更新成功' : '新增成功')
-          dialogVisible.value = false
-          fetchData()
-        } else {
-          ElMessage.error(res.data.message || '操作失败')
+    if (!userFormRef.value) return
+    await userFormRef.value.validate(async (valid) => {
+        if (valid) {
+            try {
+                const url = isEdit.value ? '/api/user/update' : '/api/user/add'
+                await request.post(url, form)
+                ElMessage.success(isEdit.value ? '更新成功' : '新增成功')
+                dialogVisible.value = false
+                fetchData()
+            } catch {}
         }
-      } catch (error) {
-        ElMessage.error('操作失败')
-      }
-    }
-  })
+    })
 }
 
 onMounted(() => {
-  fetchData()
+    fetchData()
 })
 </script>
 

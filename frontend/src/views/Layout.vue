@@ -86,10 +86,11 @@
 import { ref, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { Expand, Fold, ArrowDown, Monitor, User, List, Tools, Delete, DataLine, ShoppingCart } from '@element-plus/icons-vue'
+import { useCurrentUser } from '../composables/useCurrentUser'
 
 const router = useRouter()
 const route = useRoute()
-const user = JSON.parse(localStorage.getItem('user') || '{}')
+const { user } = useCurrentUser()
 const isCollapse = ref(false)
 
 const activeMenu = computed(() => route.path)

@@ -1,7 +1,7 @@
 package com.company.asset.controller;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.company.asset.common.PageHelper;
 import com.company.asset.common.Result;
 import com.company.asset.entity.Asset;
 import com.company.asset.service.AssetService;
@@ -22,21 +22,13 @@ public class AssetController {
                                     @RequestParam(required = false) Long categoryId,
                                     @RequestParam(required = false) String departmentId,
                                     @RequestParam(required = false) String status) {
-        Page<Asset> pageParam = new Page<>(page, size);
-        QueryWrapper<Asset> queryWrapper = new QueryWrapper<>();
-        if (name != null && !name.isEmpty()) {
-            queryWrapper.like("name", name);
-        }
-        if (categoryId != null) {
-            queryWrapper.eq("category_id", categoryId);
-        }
-        if (departmentId != null && !departmentId.isEmpty()) {
-            queryWrapper.like("department_id", departmentId);
-        }
-        if (status != null && !status.isEmpty()) {
-            queryWrapper.eq("status", status);
-        }
-        return Result.success(assetService.page(pageParam, queryWrapper));
+        Page<Asset> result = PageHelper.paginate(assetService, page, size, w -> {
+            if (name != null && !name.isEmpty()) w.like("name", name);
+            if (categoryId != null) w.eq("category_id", categoryId);
+            if (departmentId != null && !departmentId.isEmpty()) w.like("department_id", departmentId);
+            if (status != null && !status.isEmpty()) w.eq("status", status);
+        });
+        return Result.success(result);
     }
 
     @PostMapping("/add")

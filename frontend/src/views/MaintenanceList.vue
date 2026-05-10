@@ -15,12 +15,12 @@
         <el-table-column prop="vendor" label="维修商" />
         <el-table-column prop="status" label="状态">
            <template #default="scope">
-              <el-tag :type="scope.row.status === 'PENDING' ? 'warning' : 'success'">{{ scope.row.status === 'PENDING' ? '维修中' : '已完成' }}</el-tag>
+              <el-tag :type="getStatusInfo(MAINTENANCE_STATUS, scope.row.status).type">{{ getStatusInfo(MAINTENANCE_STATUS, scope.row.status).text }}</el-tag>
            </template>
         </el-table-column>
         <el-table-column label="操作" width="150">
           <template #default="scope">
-            <el-button v-if="scope.row.status === 'PENDING' && user.role === 'ADMIN'" size="small" type="primary" @click="handleComplete(scope.row)">完成维修</el-button>
+            <el-button v-if="scope.row.status === 'PENDING' && isAdmin" size="small" type="primary" @click="handleComplete(scope.row)">完成维修</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -47,69 +47,37 @@
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="submitComplete">确定</el-button>
+        <el-button type="primary" @click="handleSubmit">确定</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, reactive } from 'vue'
-import axios from 'axios'
+import { onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
+import { usePageList } from '../composables/usePageList'
+import { useCurrentUser } from '../composables/useCurrentUser'
+import { useCrudForm } from '../composables/useCrudForm'
+import { MAINTENANCE_STATUS, getStatusInfo } from '../utils/statusMaps'
+import request from '../utils/request'
 
-const loading = ref(false)
-const tableData = ref([])
-const total = ref(0)
-const pageSize = ref(10)
-const currentPage = ref(1)
-const user = JSON.parse(localStorage.getItem('user') || '{}')
+const { isAdmin } = useCurrentUser()
+const { loading, tableData, total, pageSize, fetchData, handlePageChange } = usePageList('/api/maintenance/list')
 
-const dialogVisible = ref(false)
-const form = reactive({ id: null, cost: 0, vendor: '' })
-
-const fetchData = async () => {
-  loading.value = true
-  try {
-    const res = await axios.get('/api/maintenance/list', {
-      params: { page: currentPage.value, size: pageSize.value }
-    })
-    if (res.data.code === 200) {
-      tableData.value = res.data.data.records
-      total.value = res.data.data.total
-    }
-  } catch (error) {
-    ElMessage.error('获取数据失败')
-  } finally {
-    loading.value = false
-  }
-}
-
-const handlePageChange = (val) => {
-  currentPage.value = val
-  fetchData()
-}
+const { dialogVisible, form, openEdit, submitForm } = useCrudForm({
+  defaults: { id: null, cost: 0, vendor: '' },
+  updateUrl: '/api/maintenance/complete',
+  successMsg: '维修已完成',
+  onSuccess: fetchData
+})
 
 const handleComplete = (row) => {
-    form.id = row.id
-    form.cost = 0
-    form.vendor = ''
-    dialogVisible.value = true
+  openEdit({ id: row.id, cost: 0, vendor: '' })
 }
 
-const submitComplete = async () => {
-    try {
-        const res = await axios.post('/api/maintenance/complete', form)
-        if (res.data.code === 200) {
-            ElMessage.success('维修已完成')
-            dialogVisible.value = false
-            fetchData()
-        } else {
-            ElMessage.error(res.data.message)
-        }
-    } catch (error) {
-        ElMessage.error('操作失败')
-    }
+const handleSubmit = () => {
+  submitForm()
 }
 
 onMounted(() => {

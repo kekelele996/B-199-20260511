@@ -19,13 +19,13 @@
         <el-table-column prop="actualReturnDate" label="归还日期" />
         <el-table-column prop="status" label="状态">
            <template #default="scope">
-              <el-tag :type="scope.row.status === 'BORROWED' ? 'warning' : 'success'">{{ scope.row.status === 'BORROWED' ? '借出' : '已归还' }}</el-tag>
+              <el-tag :type="getStatusInfo(BORROW_STATUS, scope.row.status).type">{{ getStatusInfo(BORROW_STATUS, scope.row.status).text }}</el-tag>
            </template>
         </el-table-column>
         <el-table-column prop="remarks" label="备注" />
         <el-table-column label="操作" width="150">
           <template #default="scope">
-            <el-button v-if="scope.row.status === 'BORROWED' && user.role === 'ADMIN'" size="small" type="primary" @click="handleReturn(scope.row)">归还</el-button>
+            <el-button v-if="scope.row.status === 'BORROWED' && isAdmin" size="small" type="primary" @click="handleReturn(scope.row)">归还</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -45,69 +45,44 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import axios from 'axios'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { usePageList } from '../composables/usePageList'
+import { useCurrentUser } from '../composables/useCurrentUser'
+import { useConfirmAction } from '../composables/useConfirmAction'
+import { BORROW_STATUS, getStatusInfo } from '../utils/statusMaps'
+import request from '../utils/request'
 
-const loading = ref(false)
-const tableData = ref([])
-const total = ref(0)
-const pageSize = ref(10)
-const currentPage = ref(1)
+const { userId, userRole, isAdmin } = useCurrentUser()
+const { loading, tableData, total, pageSize, fetchData, handlePageChange } = usePageList('/api/borrow/list', {
+  buildParams: () => {
+    if (userRole.value === 'EMPLOYEE') {
+      return { userId: userId.value }
+    }
+    return {}
+  }
+})
+const { confirmAndExecute } = useConfirmAction()
+
 const userList = ref([])
-const user = JSON.parse(localStorage.getItem('user') || '{}')
 
 const fetchDictionaries = async () => {
-    try {
-        const userRes = await axios.get('/api/user/list')
-        if (userRes.data.code === 200) {
-            userList.value = userRes.data.data
-        }
-    } catch (error) {
-        console.error('Failed to load dictionaries', error)
-    }
+  try {
+    userList.value = await request.get('/api/user/search')
+  } catch {}
 }
 
 const getUserName = (id) => {
-    const user = userList.value.find(u => u.id === id)
-    return user ? user.realName : id
-}
-
-const fetchData = async () => {
-  loading.value = true
-  try {
-    const params = { page: currentPage.value, size: pageSize.value }
-    if (user.role === 'EMPLOYEE') {
-        params.userId = user.id
-    }
-    const res = await axios.get('/api/borrow/list', { params })
-    if (res.data.code === 200) {
-      tableData.value = res.data.data.records
-      total.value = res.data.data.total
-    }
-  } catch (error) {
-    ElMessage.error('获取数据失败')
-  } finally {
-    loading.value = false
-  }
-}
-
-const handlePageChange = (val) => {
-  currentPage.value = val
-  fetchData()
+  const u = userList.value.find(u => u.id === id)
+  return u ? u.realName : id
 }
 
 const handleReturn = (row) => {
-    ElMessageBox.confirm('确认归还该资产?')
-        .then(async () => {
-            const res = await axios.post(`/api/borrow/return/${row.id}`)
-            if (res.data.code === 200) {
-                ElMessage.success('归还成功')
-                fetchData()
-            } else {
-                ElMessage.error(res.data.message)
-            }
-        })
-        .catch(() => {})
+  confirmAndExecute({
+    message: '确认归还该资产?',
+    url: `/api/borrow/return/${row.id}`,
+    method: 'post',
+    successMsg: '归还成功',
+    onSuccess: fetchData
+  })
 }
 
 onMounted(() => {
