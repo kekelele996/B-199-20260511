@@ -5,12 +5,11 @@
             <h2>数据统计大屏</h2>
             <span class="subtitle">实时监控资产状态与库存情况</span>
         </div>
-        <el-button type="primary" icon="Download" @click="exportReport" v-if="user.role === 'ADMIN' || user.role === 'MANAGER'">
+        <el-button type="primary" icon="Download" @click="exportReport" v-if="isAdmin || isManager">
             导出分析报表
         </el-button>
     </div>
 
-    <!-- 概览卡片 -->
     <el-row :gutter="20" class="mb-4">
       <el-col :span="6" v-for="(item, index) in dashboardData" :key="index">
         <el-card shadow="hover" class="dashboard-card" :body-style="{ padding: '20px' }">
@@ -28,9 +27,7 @@
       </el-col>
     </el-row>
 
-    <!-- 图表区域 -->
     <el-row :gutter="20" class="chart-row">
-      <!-- 分类分布饼图 -->
       <el-col :span="12">
         <el-card class="chart-card" shadow="never">
           <template #header>
@@ -42,7 +39,6 @@
         </el-card>
       </el-col>
       
-      <!-- 状态统计柱状图 -->
       <el-col :span="12">
         <el-card class="chart-card" shadow="never">
           <template #header>
@@ -56,7 +52,6 @@
     </el-row>
 
     <el-row :gutter="20" class="chart-row mt-4">
-      <!-- 库存预警 -->
       <el-col :span="24">
         <el-card class="chart-card" shadow="never">
           <template #header>
@@ -91,7 +86,6 @@
       </el-col>
     </el-row>
 
-    <!-- Purchase Dialog -->
     <el-dialog v-model="purchaseVisible" title="采购申请" width="30%">
       <el-form :model="purchaseForm" label-width="100px">
         <el-form-item label="资产类别">
@@ -113,13 +107,15 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, reactive, nextTick } from 'vue'
-import axios from 'axios'
+import { ref, onMounted, onUnmounted, reactive } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as echarts from 'echarts'
 import { Box, Timer, Tools, Delete, Download, Plus } from '@element-plus/icons-vue'
+import { useCurrentUser } from '../composables/useCurrentUser'
+import request from '../utils/request'
 
-const user = JSON.parse(localStorage.getItem('user') || '{}')
+const { isAdmin, isManager } = useCurrentUser()
+
 const dashboardData = ref([
     { title: '资产总数', value: 0, color: '#409EFF', bgColor: '#ecf5ff', icon: 'Box' },
     { title: '借出资产', value: 0, color: '#E6A23C', bgColor: '#fdf6ec', icon: 'Timer' },
@@ -129,9 +125,7 @@ const dashboardData = ref([
 
 const lowStockList = ref([])
 const categoryDist = ref([])
-const colors = ['#409EFF', '#67C23A', '#E6A23C', '#F56C6C', '#909399', '#8e44ad', '#1abc9c', '#d35400']
 
-// Purchase Logic
 const purchaseVisible = ref(false)
 const purchaseForm = reactive({
     categoryName: '',
@@ -148,19 +142,12 @@ const handlePurchase = (row) => {
 
 const submitPurchase = async () => {
     try {
-        const res = await axios.post('/api/purchase/apply', purchaseForm)
-        if (res.data.code === 200) {
-             ElMessage.success('采购申请已提交')
-             purchaseVisible.value = false
-        } else {
-             ElMessage.error(res.data.msg || '提交失败')
-        }
-    } catch (error) {
-        ElMessage.error('提交失败')
-    }
+        await request.post('/api/purchase/apply', purchaseForm)
+        ElMessage.success('采购申请已提交')
+        purchaseVisible.value = false
+    } catch {}
 }
 
-// Chart Refs
 const categoryChartRef = ref(null)
 const statusChartRef = ref(null)
 let categoryChart = null
@@ -224,15 +211,11 @@ const updateCategoryChart = () => {
 
 const updateStatusChart = () => {
     if (!statusChart) return
-    // Remove "Total" from comparison as it dwarfs others usually, or keep it. 
-    // Let's show Breakdown: Available (Total - Borrowed - Maintenance - Scrapped) vs Borrowed vs Maintenance vs Scrapped
-    // But we don't have "Available" directly, we can calculate.
-    // Dashboard data: 0: Total, 1: Borrowed, 2: Maintenance, 3: Scrapped
     const total = dashboardData.value[0].value
     const borrowed = dashboardData.value[1].value
     const maintenance = dashboardData.value[2].value
     const scrapped = dashboardData.value[3].value
-    const available = total - borrowed - maintenance - scrapped // Approximate
+    const available = total - borrowed - maintenance - scrapped
 
     const option = {
         tooltip: {
@@ -276,41 +259,26 @@ const updateStatusChart = () => {
 
 const fetchDashboardStats = async () => {
     try {
-        const res = await axios.get('/api/stats/dashboard')
-        if (res.data.code === 200) {
-            const data = res.data.data
-            dashboardData.value[0].value = data.totalAssets
-            dashboardData.value[1].value = data.borrowedAssets
-            dashboardData.value[2].value = data.maintenanceAssets
-            dashboardData.value[3].value = data.scrappedAssets
-            updateStatusChart()
-        }
-    } catch (error) {
-        console.error(error)
-    }
+        const data = await request.get('/api/stats/dashboard')
+        dashboardData.value[0].value = data.totalAssets
+        dashboardData.value[1].value = data.borrowedAssets
+        dashboardData.value[2].value = data.maintenanceAssets
+        dashboardData.value[3].value = data.scrappedAssets
+        updateStatusChart()
+    } catch {}
 }
 
 const fetchLowStockStats = async () => {
     try {
-        const res = await axios.get('/api/stats/low-stock')
-        if (res.data.code === 200) {
-            lowStockList.value = res.data.data
-        }
-    } catch (error) {
-        console.error(error)
-    }
+        lowStockList.value = await request.get('/api/stats/low-stock')
+    } catch {}
 }
 
 const fetchCategoryDistribution = async () => {
     try {
-        const res = await axios.get('/api/stats/category-distribution')
-        if (res.data.code === 200) {
-            categoryDist.value = res.data.data
-            updateCategoryChart()
-        }
-    } catch (error) {
-        console.error(error)
-    }
+        categoryDist.value = await request.get('/api/stats/category-distribution')
+        updateCategoryChart()
+    } catch {}
 }
 
 const exportReport = () => {

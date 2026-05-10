@@ -1,6 +1,7 @@
 package com.company.asset.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.company.asset.common.PageHelper;
 import com.company.asset.common.Result;
 import com.company.asset.entity.ScrapRecord;
 import com.company.asset.service.ScrapRecordService;
@@ -17,24 +18,19 @@ public class ScrapRecordController {
     @GetMapping("/list")
     public Result<Page<ScrapRecord>> list(@RequestParam(defaultValue = "1") Integer page,
                                           @RequestParam(defaultValue = "10") Integer size) {
-        return Result.success(scrapRecordService.page(new Page<>(page, size)));
+        Page<ScrapRecord> result = PageHelper.paginate(scrapRecordService, page, size, w -> {
+            w.orderByDesc("create_time");
+        });
+        return Result.success(result);
     }
 
     @PostMapping("/apply")
     public Result<Boolean> apply(@RequestBody ScrapRecord record) {
-        try {
-            return Result.success(scrapRecordService.applyScrap(record));
-        } catch (Exception e) {
-            return Result.error(e.getMessage());
-        }
+        return Result.success(scrapRecordService.applyScrap(record));
     }
 
     @PostMapping("/approve/{id}")
     public Result<Boolean> approve(@PathVariable Long id, @RequestParam boolean approved) {
-        try {
-            return Result.success(scrapRecordService.approveScrap(id, approved));
-        } catch (Exception e) {
-            return Result.error(e.getMessage());
-        }
+        return Result.success(scrapRecordService.approveScrap(id, approved));
     }
 }

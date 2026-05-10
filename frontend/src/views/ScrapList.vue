@@ -14,7 +14,7 @@
         <el-table-column prop="scrapDate" label="报废日期" />
         <el-table-column prop="status" label="状态">
            <template #default="scope">
-              <el-tag :type="getStatusType(scope.row.status)">{{ getStatusText(scope.row.status) }}</el-tag>
+              <el-tag :type="getStatusInfo(APPROVAL_STATUS, scope.row.status).type">{{ getStatusInfo(APPROVAL_STATUS, scope.row.status).text }}</el-tag>
            </template>
         </el-table-column>
         <el-table-column label="操作" width="200">
@@ -41,68 +41,23 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import axios from 'axios'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { onMounted } from 'vue'
+import { usePageList } from '../composables/usePageList'
+import { useConfirmAction } from '../composables/useConfirmAction'
+import { APPROVAL_STATUS, getStatusInfo } from '../utils/statusMaps'
 
-const loading = ref(false)
-const tableData = ref([])
-const total = ref(0)
-const pageSize = ref(10)
-const currentPage = ref(1)
-
-const fetchData = async () => {
-  loading.value = true
-  try {
-    const res = await axios.get('/api/scrap/list', {
-      params: { page: currentPage.value, size: pageSize.value }
-    })
-    if (res.data.code === 200) {
-      tableData.value = res.data.data.records
-      total.value = res.data.data.total
-    }
-  } catch (error) {
-    ElMessage.error('获取数据失败')
-  } finally {
-    loading.value = false
-  }
-}
-
-const handlePageChange = (val) => {
-  currentPage.value = val
-  fetchData()
-}
-
-const getStatusType = (status) => {
-    const map = {
-        'PENDING': 'warning',
-        'APPROVED': 'success',
-        'REJECTED': 'danger'
-    }
-    return map[status] || 'info'
-}
-
-const getStatusText = (status) => {
-    const map = {
-        'PENDING': '待审批',
-        'APPROVED': '已批准',
-        'REJECTED': '已拒绝'
-    }
-    return map[status] || status
-}
+const { loading, tableData, total, pageSize, fetchData, handlePageChange } = usePageList('/api/scrap/list')
+const { confirmAndExecute } = useConfirmAction()
 
 const handleApprove = (row, approved) => {
-    ElMessageBox.confirm(`确认要${approved ? '同意' : '拒绝'}该申请吗?`)
-        .then(async () => {
-            const res = await axios.post(`/api/scrap/approve/${row.id}?approved=${approved}`)
-            if (res.data.code === 200) {
-                ElMessage.success('操作成功')
-                fetchData()
-            } else {
-                ElMessage.error(res.data.message)
-            }
-        })
-        .catch(() => {})
+  confirmAndExecute({
+    message: `确认要${approved ? '同意' : '拒绝'}该申请吗?`,
+    url: `/api/scrap/approve/${row.id}`,
+    method: 'post',
+    params: { approved },
+    successMsg: '操作成功',
+    onSuccess: fetchData
+  })
 }
 
 onMounted(() => {
