@@ -25,7 +25,7 @@
         <el-table-column prop="remarks" label="备注" />
         <el-table-column label="操作" width="150">
           <template #default="scope">
-            <el-button v-if="scope.row.status === 'BORROWED' && user.role === 'ADMIN'" size="small" type="primary" @click="handleReturn(scope.row)">归还</el-button>
+            <el-button v-if="scope.row.status === 'BORROWED' && isAdmin" size="small" type="primary" @click="handleReturn(scope.row)">归还</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -47,18 +47,24 @@
 import { ref, onMounted } from 'vue'
 import axios from 'axios'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useListData, usePermission } from '../composables'
 
-const loading = ref(false)
-const tableData = ref([])
-const total = ref(0)
-const pageSize = ref(10)
-const currentPage = ref(1)
+const { user, isAdmin } = usePermission()
+
 const userList = ref([])
-const user = JSON.parse(localStorage.getItem('user') || '{}')
+
+const {
+  loading,
+  tableData,
+  total,
+  pageSize,
+  fetchData,
+  handlePageChange
+} = useListData('/api/borrow')
 
 const fetchDictionaries = async () => {
     try {
-        const userRes = await axios.get('/api/user/list')
+        const userRes = await axios.get('/api/user/all')
         if (userRes.data.code === 200) {
             userList.value = userRes.data.data
         }
@@ -68,51 +74,34 @@ const fetchDictionaries = async () => {
 }
 
 const getUserName = (id) => {
-    const user = userList.value.find(u => u.id === id)
-    return user ? user.realName : id
+    const u = userList.value.find(item => item.id === id)
+    return u ? u.realName : id
 }
 
-const fetchData = async () => {
-  loading.value = true
-  try {
-    const params = { page: currentPage.value, size: pageSize.value }
-    if (user.role === 'EMPLOYEE') {
-        params.userId = user.id
+const handleReturn = async (row) => {
+    try {
+        await ElMessageBox.confirm('确认归还该资产?')
+        const res = await axios.post(`/api/borrow/return/${row.id}`)
+        if (res.data.code === 200) {
+            ElMessage.success('归还成功')
+            fetchData()
+        } else {
+            ElMessage.error(res.data.message)
+        }
+    } catch {}
+}
+
+const loadData = () => {
+    const extraParams = {}
+    if (user.value.role === 'EMPLOYEE') {
+        extraParams.userId = user.value.id
     }
-    const res = await axios.get('/api/borrow/list', { params })
-    if (res.data.code === 200) {
-      tableData.value = res.data.data.records
-      total.value = res.data.data.total
-    }
-  } catch (error) {
-    ElMessage.error('获取数据失败')
-  } finally {
-    loading.value = false
-  }
-}
-
-const handlePageChange = (val) => {
-  currentPage.value = val
-  fetchData()
-}
-
-const handleReturn = (row) => {
-    ElMessageBox.confirm('确认归还该资产?')
-        .then(async () => {
-            const res = await axios.post(`/api/borrow/return/${row.id}`)
-            if (res.data.code === 200) {
-                ElMessage.success('归还成功')
-                fetchData()
-            } else {
-                ElMessage.error(res.data.message)
-            }
-        })
-        .catch(() => {})
+    fetchData(extraParams)
 }
 
 onMounted(() => {
   fetchDictionaries()
-  fetchData()
+  loadData()
 })
 </script>
 

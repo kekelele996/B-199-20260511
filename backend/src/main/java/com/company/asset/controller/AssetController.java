@@ -5,15 +5,11 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.company.asset.common.Result;
 import com.company.asset.entity.Asset;
 import com.company.asset.service.AssetService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/asset")
-public class AssetController {
-
-    @Autowired
-    private AssetService assetService;
+public class AssetController extends BaseController<AssetService, Asset> {
 
     @GetMapping("/list")
     public Result<Page<Asset>> list(@RequestParam(defaultValue = "1") Integer page,
@@ -36,21 +32,6 @@ public class AssetController {
         if (status != null && !status.isEmpty()) {
             queryWrapper.eq("status", status);
         }
-        return Result.success(assetService.page(pageParam, queryWrapper));
-    }
-
-    @PostMapping("/add")
-    public Result<Boolean> save(@RequestBody Asset asset) {
-        return Result.success(assetService.saveOrUpdate(asset));
-    }
-    
-    @PostMapping("/update")
-    public Result<Boolean> update(@RequestBody Asset asset) {
-        return Result.success(assetService.updateById(asset));
-    }
-
-    @DeleteMapping("/{id}")
-    public Result<Boolean> delete(@PathVariable Long id) {
-        return Result.success(assetService.removeById(id));
+        return Result.success(service.page(pageParam, queryWrapper));
     }
 }

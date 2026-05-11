@@ -29,7 +29,7 @@
         </el-form-item>
         <el-form-item>
           <el-button type="primary" @click="fetchData">查询</el-button>
-          <el-button v-if="user.role === 'ADMIN'" type="success" @click="handleAdd">新增资产</el-button>
+          <el-button v-if="canCreate" type="success" @click="assetForm.openAdd">新增资产</el-button>
         </el-form-item>
       </el-form>
 
@@ -55,11 +55,11 @@
         <el-table-column label="操作" width="300">
           <template #default="scope">
             <el-button-group>
-              <el-button v-if="user.role === 'ADMIN'" size="small" @click="handleEdit(scope.row)">编辑</el-button>
-              <el-button v-if="scope.row.status === 'NORMAL' && (user.role === 'ADMIN' || user.role === 'EMPLOYEE')" size="small" type="success" @click="handleBorrow(scope.row)">借用</el-button>
-              <el-button v-if="scope.row.status === 'NORMAL' && (user.role === 'ADMIN' || user.role === 'EMPLOYEE')" size="small" type="warning" @click="handleMaintain(scope.row)">维修</el-button>
-              <el-button v-if="scope.row.status === 'NORMAL' && user.role === 'ADMIN'" size="small" type="danger" @click="handleScrap(scope.row)">报废</el-button>
-              <el-button v-if="user.role === 'ADMIN'" size="small" type="danger" plain @click="handleDelete(scope.row)">删除</el-button>
+              <el-button v-if="canEdit" size="small" @click="assetForm.openEdit(scope.row)">编辑</el-button>
+              <el-button v-if="scope.row.status === 'NORMAL' && hasRole(['ADMIN', 'EMPLOYEE'])" size="small" type="success" @click="handleBorrow(scope.row)">借用</el-button>
+              <el-button v-if="scope.row.status === 'NORMAL' && hasRole(['ADMIN', 'EMPLOYEE'])" size="small" type="warning" @click="handleMaintain(scope.row)">维修</el-button>
+              <el-button v-if="scope.row.status === 'NORMAL' && isAdmin" size="small" type="danger" @click="handleScrap(scope.row)">报废</el-button>
+              <el-button v-if="isAdmin" size="small" type="danger" plain @click="handleDelete(scope.row.id, '确认删除该资产?')">删除</el-button>
             </el-button-group>
           </template>
         </el-table-column>
@@ -77,60 +77,48 @@
     </el-card>
 
     <!-- Asset Form Dialog -->
-    <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑资产' : '新增资产'" width="50%">
-      <el-form :model="form" label-width="120px">
+    <el-dialog v-model="assetForm.dialogVisible" :title="assetForm.isEdit ? '编辑资产' : '新增资产'" width="50%">
+      <el-form :model="assetForm.form" label-width="120px">
         <el-form-item label="资产编号">
-          <el-input v-model="form.assetNo" placeholder="请输入资产编号" />
+          <el-input v-model="assetForm.form.assetNo" placeholder="请输入资产编号" />
         </el-form-item>
         <el-form-item label="名称">
-          <el-input v-model="form.name" placeholder="请输入资产名称" />
+          <el-input v-model="assetForm.form.name" placeholder="请输入资产名称" />
         </el-form-item>
         <el-form-item label="分类">
-            <el-select v-model="form.categoryId" placeholder="请选择分类" style="width: 100%">
-                <el-option
-                    v-for="item in categoryList"
-                    :key="item.id"
-                    :label="item.name"
-                    :value="item.id"
-                />
+            <el-select v-model="assetForm.form.categoryId" placeholder="请选择分类" style="width: 100%">
+                <el-option v-for="item in categoryList" :key="item.id" :label="item.name" :value="item.id" />
             </el-select>
         </el-form-item>
         <el-form-item label="型号">
-          <el-input v-model="form.model" placeholder="请输入型号" />
+          <el-input v-model="assetForm.form.model" placeholder="请输入型号" />
         </el-form-item>
         <el-form-item label="序列号">
-          <el-input v-model="form.serialNumber" placeholder="请输入序列号" />
+          <el-input v-model="assetForm.form.serialNumber" placeholder="请输入序列号" />
         </el-form-item>
         <el-form-item label="所属部门">
-          <el-input v-model="form.departmentId" placeholder="请输入所属部门" />
+          <el-input v-model="assetForm.form.departmentId" placeholder="请输入所属部门" />
         </el-form-item>
         <el-form-item label="供应商">
-          <el-input v-model="form.supplier" placeholder="请输入供应商" />
+          <el-input v-model="assetForm.form.supplier" placeholder="请输入供应商" />
         </el-form-item>
         <el-form-item label="价格">
-          <el-input-number v-model="form.price" :precision="2" :step="0.1" style="width: 100%" />
+          <el-input-number v-model="assetForm.form.price" :precision="2" :step="0.1" style="width: 100%" />
         </el-form-item>
         <el-form-item label="使用年限(月)">
-          <el-input-number v-model="form.usefulLife" :step="1" style="width: 100%" />
+          <el-input-number v-model="assetForm.form.usefulLife" :step="1" style="width: 100%" />
         </el-form-item>
         <el-form-item label="存放地点">
-          <el-input v-model="form.location" placeholder="请输入存放地点" />
+          <el-input v-model="assetForm.form.location" placeholder="请输入存放地点" />
         </el-form-item>
         <el-form-item label="采购日期">
-             <el-date-picker
-                v-model="form.purchaseDate"
-                type="date"
-                placeholder="选择日期"
-                format="YYYY-MM-DD"
-                value-format="YYYY-MM-DD"
-                style="width: 100%"
-              />
+             <el-date-picker v-model="assetForm.form.purchaseDate" type="date" placeholder="选择日期" format="YYYY-MM-DD" value-format="YYYY-MM-DD" style="width: 100%" />
         </el-form-item>
       </el-form>
       <template #footer>
         <span class="dialog-footer">
-          <el-button @click="dialogVisible = false">取消</el-button>
-          <el-button type="primary" @click="submitForm">确定</el-button>
+          <el-button @click="assetForm.close">取消</el-button>
+          <el-button type="primary" @click="submitAssetForm">确定</el-button>
         </span>
       </template>
     </el-dialog>
@@ -139,32 +127,12 @@
     <el-dialog v-model="borrowVisible" title="借用资产" width="40%">
       <el-form :model="borrowForm" label-width="100px">
         <el-form-item label="借用人">
-            <el-select 
-                v-model="borrowForm.userId" 
-                placeholder="请输入姓名 or 用户名搜索" 
-                style="width: 100%" 
-                filterable 
-                remote
-                :remote-method="remoteSearchUser"
-                :loading="userLoading"
-                :disabled="user.role === 'EMPLOYEE'"
-            >
-                <el-option
-                    v-for="user in userList"
-                    :key="user.id"
-                    :label="`${user.realName} (${user.username})`"
-                    :value="user.id"
-                />
+            <el-select v-model="borrowForm.userId" placeholder="请输入姓名 or 用户名搜索" style="width: 100%" filterable remote :remote-method="remoteSearchUser" :loading="userLoading" :disabled="isEmployee">
+                <el-option v-for="u in userList" :key="u.id" :label="`${u.realName} (${u.username})`" :value="u.id" />
             </el-select>
         </el-form-item>
         <el-form-item label="预计归还">
-             <el-date-picker 
-                v-model="borrowForm.returnDate" 
-                type="datetime" 
-                placeholder="选择日期时间" 
-                style="width: 100%" 
-                value-format="YYYY-MM-DD HH:mm:ss" 
-             />
+             <el-date-picker v-model="borrowForm.returnDate" type="datetime" placeholder="选择日期时间" style="width: 100%" value-format="YYYY-MM-DD HH:mm:ss" />
         </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="borrowForm.remarks" type="textarea" placeholder="请输入借用用途或备注" />
@@ -206,26 +174,34 @@
 </template>
 
 <script setup>
-import { ref, onMounted, reactive } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import axios from 'axios'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
+import { useListData, useFormDialog, usePermission } from '../composables'
 
-const loading = ref(false)
-const tableData = ref([])
-const total = ref(0)
-const pageSize = ref(10)
-const currentPage = ref(1)
-const searchForm = reactive({ name: '', categoryId: null, status: '', departmentId: '' })
-const user = JSON.parse(localStorage.getItem('user') || '{}')
+const { user, isAdmin, isEmployee, hasRole, canEdit, canCreate } = usePermission()
 
-// Dictionaries
 const categoryList = ref([])
 const userList = ref([])
 const userLoading = ref(false)
 
-const dialogVisible = ref(false)
-const isEdit = ref(false)
-const form = reactive({
+const {
+  loading,
+  tableData,
+  total,
+  pageSize,
+  searchForm,
+  fetchData,
+  handlePageChange,
+  handleDelete
+} = useListData('/api/asset', { 
+  name: '', 
+  categoryId: null, 
+  status: '', 
+  departmentId: '' 
+})
+
+const assetForm = useFormDialog('/api/asset', {
     id: null,
     assetNo: '',
     name: '',
@@ -255,7 +231,6 @@ const fetchDictionaries = async () => {
         if (catRes.data.code === 200) {
             categoryList.value = catRes.data.data
         }
-        // Initial load of users (top 50)
         remoteSearchUser('')
     } catch (error) {
         console.error('Failed to load dictionaries', error)
@@ -265,9 +240,7 @@ const fetchDictionaries = async () => {
 const remoteSearchUser = async (query) => {
     userLoading.value = true
     try {
-        const res = await axios.get('/api/user/search', {
-            params: { keyword: query }
-        })
+        const res = await axios.get('/api/user/search', { params: { keyword: query } })
         if (res.data.code === 200) {
             userList.value = res.data.data
         }
@@ -283,106 +256,29 @@ const getCategoryName = (id) => {
     return cat ? cat.name : id
 }
 
-const fetchData = async () => {
-  loading.value = true
-  try {
-    const res = await axios.get('/api/asset/list', {
-      params: { page: currentPage.value, size: pageSize.value, name: searchForm.name }
-    })
-    if (res.data.code === 200) {
-      tableData.value = res.data.data.records
-      total.value = res.data.data.total
-    }
-  } catch (error) {
-    ElMessage.error('获取数据失败')
-  } finally {
-    loading.value = false
-  }
-}
-
-const handlePageChange = (val) => {
-  currentPage.value = val
-  fetchData()
-}
-
 const getStatusType = (status) => {
-    const map = {
-        'NORMAL': 'success',
-        'BORROWED': 'warning',
-        'MAINTENANCE': 'danger',
-        'SCRAPPED': 'info'
-    }
+    const map = { 'NORMAL': 'success', 'BORROWED': 'warning', 'MAINTENANCE': 'danger', 'SCRAPPED': 'info' }
     return map[status] || 'info'
 }
 
 const getStatusText = (status) => {
-    const map = {
-        'NORMAL': '正常',
-        'BORROWED': '借出',
-        'MAINTENANCE': '维修中',
-        'SCRAPPED': '已报废'
-    }
+    const map = { 'NORMAL': '正常', 'BORROWED': '借出', 'MAINTENANCE': '维修中', 'SCRAPPED': '已报废' }
     return map[status] || status
 }
 
-const handleAdd = () => {
-    isEdit.value = false
-    Object.assign(form, { id: null, assetNo: '', name: '', categoryId: null, model: '', price: 0, location: '', purchaseDate: '' })
-    dialogVisible.value = true
-}
-
-const handleEdit = (row) => {
-    isEdit.value = true
-    Object.assign(form, row)
-    dialogVisible.value = true
-}
-
-const submitForm = async () => {
-    if(!form.categoryId) {
+const submitAssetForm = async () => {
+    if (!assetForm.form.categoryId) {
          ElMessage.warning('请选择分类')
          return
     }
-    try {
-        const url = isEdit.value ? '/api/asset/update' : '/api/asset/add'
-        const res = await axios.post(url, form)
-        if (res.data.code === 200) {
-            ElMessage.success('操作成功')
-            dialogVisible.value = false
-            fetchData()
-        } else {
-            ElMessage.error(res.data.message)
-        }
-    } catch (error) {
-        ElMessage.error('操作失败')
-    }
-}
-
-const handleDelete = (row) => {
-    ElMessageBox.confirm('确认删除该资产?')
-        .then(async () => {
-            try {
-                const res = await axios.delete(`/api/asset/${row.id}`)
-                if (res.data.code === 200) {
-                    ElMessage.success('删除成功')
-                    fetchData()
-                } else {
-                    ElMessage.error(res.data.message)
-                }
-            } catch (error) {
-                ElMessage.error('删除失败')
-            }
-        })
-        .catch(() => {})
+    const success = await assetForm.submit()
+    if (success) fetchData()
 }
 
 // Borrow Logic
 const handleBorrow = (row) => {
     borrowForm.assetId = row.id
-    if (user.role === 'EMPLOYEE') {
-        borrowForm.userId = user.id
-    } else {
-        borrowForm.userId = null
-    }
+    borrowForm.userId = isEmployee.value ? user.value.id : null
     borrowForm.returnDate = null
     borrowForm.remarks = ''
     borrowVisible.value = true
@@ -402,7 +298,7 @@ const submitBorrow = async () => {
         } else {
             ElMessage.error(res.data.message)
         }
-    } catch (error) {
+    } catch {
         ElMessage.error('操作失败')
     }
 }
@@ -428,7 +324,7 @@ const submitMaintain = async () => {
         } else {
             ElMessage.error(res.data.message)
         }
-    } catch (error) {
+    } catch {
         ElMessage.error('操作失败')
     }
 }
@@ -454,7 +350,7 @@ const submitScrap = async () => {
         } else {
             ElMessage.error(res.data.message)
         }
-    } catch (error) {
+    } catch {
         ElMessage.error('操作失败')
     }
 }

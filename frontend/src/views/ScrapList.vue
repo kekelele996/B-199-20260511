@@ -41,37 +41,19 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { onMounted } from 'vue'
 import axios from 'axios'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useListData } from '../composables'
 
-const loading = ref(false)
-const tableData = ref([])
-const total = ref(0)
-const pageSize = ref(10)
-const currentPage = ref(1)
-
-const fetchData = async () => {
-  loading.value = true
-  try {
-    const res = await axios.get('/api/scrap/list', {
-      params: { page: currentPage.value, size: pageSize.value }
-    })
-    if (res.data.code === 200) {
-      tableData.value = res.data.data.records
-      total.value = res.data.data.total
-    }
-  } catch (error) {
-    ElMessage.error('获取数据失败')
-  } finally {
-    loading.value = false
-  }
-}
-
-const handlePageChange = (val) => {
-  currentPage.value = val
-  fetchData()
-}
+const {
+  loading,
+  tableData,
+  total,
+  pageSize,
+  fetchData,
+  handlePageChange
+} = useListData('/api/scrap')
 
 const getStatusType = (status) => {
     const map = {
@@ -91,18 +73,17 @@ const getStatusText = (status) => {
     return map[status] || status
 }
 
-const handleApprove = (row, approved) => {
-    ElMessageBox.confirm(`确认要${approved ? '同意' : '拒绝'}该申请吗?`)
-        .then(async () => {
-            const res = await axios.post(`/api/scrap/approve/${row.id}?approved=${approved}`)
-            if (res.data.code === 200) {
-                ElMessage.success('操作成功')
-                fetchData()
-            } else {
-                ElMessage.error(res.data.message)
-            }
-        })
-        .catch(() => {})
+const handleApprove = async (row, approved) => {
+    try {
+        await ElMessageBox.confirm(`确认要${approved ? '同意' : '拒绝'}该申请吗?`)
+        const res = await axios.post(`/api/scrap/approve/${row.id}?approved=${approved}`)
+        if (res.data.code === 200) {
+            ElMessage.success('操作成功')
+            fetchData()
+        } else {
+            ElMessage.error(res.data.message)
+        }
+    } catch {}
 }
 
 onMounted(() => {

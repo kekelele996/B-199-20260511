@@ -20,7 +20,7 @@
         </el-table-column>
         <el-table-column label="操作" width="150">
           <template #default="scope">
-            <el-button v-if="scope.row.status === 'PENDING' && user.role === 'ADMIN'" size="small" type="primary" @click="handleComplete(scope.row)">完成维修</el-button>
+            <el-button v-if="scope.row.status === 'PENDING' && isAdmin" size="small" type="primary" @click="completeForm.openEdit(scope.row)">完成维修</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -36,17 +36,17 @@
       </div>
     </el-card>
 
-    <el-dialog v-model="dialogVisible" title="完成维修登记" width="40%">
-      <el-form :model="form" label-width="100px">
+    <el-dialog v-model="completeForm.dialogVisible" title="完成维修登记" width="40%">
+      <el-form :model="completeForm.form" label-width="100px">
         <el-form-item label="费用">
-          <el-input-number v-model="form.cost" :precision="2" :step="0.1" />
+          <el-input-number v-model="completeForm.form.cost" :precision="2" :step="0.1" />
         </el-form-item>
         <el-form-item label="维修商">
-          <el-input v-model="form.vendor" />
+          <el-input v-model="completeForm.form.vendor" />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button @click="completeForm.close">取消</el-button>
         <el-button type="primary" @click="submitComplete">确定</el-button>
       </template>
     </el-dialog>
@@ -54,62 +54,43 @@
 </template>
 
 <script setup>
-import { ref, onMounted, reactive } from 'vue'
+import { onMounted } from 'vue'
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
+import { useListData, useFormDialog, usePermission } from '../composables'
 
-const loading = ref(false)
-const tableData = ref([])
-const total = ref(0)
-const pageSize = ref(10)
-const currentPage = ref(1)
-const user = JSON.parse(localStorage.getItem('user') || '{}')
+const { isAdmin } = usePermission()
 
-const dialogVisible = ref(false)
-const form = reactive({ id: null, cost: 0, vendor: '' })
+const {
+  loading,
+  tableData,
+  total,
+  pageSize,
+  fetchData,
+  handlePageChange
+} = useListData('/api/maintenance')
 
-const fetchData = async () => {
-  loading.value = true
-  try {
-    const res = await axios.get('/api/maintenance/list', {
-      params: { page: currentPage.value, size: pageSize.value }
-    })
-    if (res.data.code === 200) {
-      tableData.value = res.data.data.records
-      total.value = res.data.data.total
-    }
-  } catch (error) {
-    ElMessage.error('获取数据失败')
-  } finally {
-    loading.value = false
-  }
-}
-
-const handlePageChange = (val) => {
-  currentPage.value = val
-  fetchData()
-}
-
-const handleComplete = (row) => {
-    form.id = row.id
-    form.cost = 0
-    form.vendor = ''
-    dialogVisible.value = true
-}
+const completeForm = useFormDialog('/api/maintenance', {
+  id: null,
+  cost: 0,
+  vendor: ''
+}, {
+  updateSuccessMsg: '维修已完成'
+})
 
 const submitComplete = async () => {
-    try {
-        const res = await axios.post('/api/maintenance/complete', form)
-        if (res.data.code === 200) {
-            ElMessage.success('维修已完成')
-            dialogVisible.value = false
-            fetchData()
-        } else {
-            ElMessage.error(res.data.message)
-        }
-    } catch (error) {
-        ElMessage.error('操作失败')
+  try {
+    const res = await axios.post('/api/maintenance/complete', completeForm.form)
+    if (res.data.code === 200) {
+      ElMessage.success('维修已完成')
+      completeForm.close()
+      fetchData()
+    } else {
+      ElMessage.error(res.data.message)
     }
+  } catch {
+    ElMessage.error('操作失败')
+  }
 }
 
 onMounted(() => {

@@ -5,7 +5,7 @@
             <h2>数据统计大屏</h2>
             <span class="subtitle">实时监控资产状态与库存情况</span>
         </div>
-        <el-button type="primary" icon="Download" @click="exportReport" v-if="user.role === 'ADMIN' || user.role === 'MANAGER'">
+        <el-button type="primary" icon="Download" @click="exportReport" v-if="hasRole(['ADMIN', 'MANAGER'])">
             导出分析报表
         </el-button>
     </div>
@@ -118,8 +118,9 @@ import axios from 'axios'
 import { ElMessage } from 'element-plus'
 import * as echarts from 'echarts'
 import { Box, Timer, Tools, Delete, Download, Plus } from '@element-plus/icons-vue'
+import { usePermission } from '../composables'
 
-const user = JSON.parse(localStorage.getItem('user') || '{}')
+const { user, hasRole } = usePermission()
 const dashboardData = ref([
     { title: '资产总数', value: 0, color: '#409EFF', bgColor: '#ecf5ff', icon: 'Box' },
     { title: '借出资产', value: 0, color: '#E6A23C', bgColor: '#fdf6ec', icon: 'Timer' },

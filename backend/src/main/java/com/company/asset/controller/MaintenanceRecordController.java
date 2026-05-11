@@ -17,10 +17,7 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/maintenance")
-public class MaintenanceRecordController {
-
-    @Autowired
-    private MaintenanceRecordService maintenanceRecordService;
+public class MaintenanceRecordController extends BaseController<MaintenanceRecordService, MaintenanceRecord> {
 
     @Autowired
     private AssetService assetService;
@@ -32,7 +29,7 @@ public class MaintenanceRecordController {
         QueryWrapper<MaintenanceRecord> queryWrapper = new QueryWrapper<>();
         queryWrapper.orderByDesc("create_time");
         
-        Page<MaintenanceRecord> resultPage = maintenanceRecordService.page(pageParam, queryWrapper);
+        Page<MaintenanceRecord> resultPage = service.page(pageParam, queryWrapper);
         List<MaintenanceRecord> records = resultPage.getRecords();
         
         if (!records.isEmpty()) {
@@ -49,7 +46,7 @@ public class MaintenanceRecordController {
     @PostMapping("/report")
     public Result<Boolean> report(@RequestBody MaintenanceRecord record) {
         try {
-            return Result.success(maintenanceRecordService.reportMaintenance(record));
+            return Result.success(service.reportMaintenance(record));
         } catch (Exception e) {
             return Result.error(e.getMessage());
         }
@@ -58,7 +55,7 @@ public class MaintenanceRecordController {
     @PostMapping("/complete")
     public Result<Boolean> complete(@RequestBody MaintenanceRecord record) {
         try {
-            return Result.success(maintenanceRecordService.completeMaintenance(record));
+            return Result.success(service.completeMaintenance(record));
         } catch (Exception e) {
             return Result.error(e.getMessage());
         }
