@@ -17,10 +17,7 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/borrow")
-public class BorrowRecordController {
-
-    @Autowired
-    private BorrowRecordService borrowRecordService;
+public class BorrowRecordController extends BaseController<BorrowRecordService, BorrowRecord> {
 
     @Autowired
     private AssetService assetService;
@@ -36,7 +33,7 @@ public class BorrowRecordController {
         }
         queryWrapper.orderByDesc("create_time");
         
-        Page<BorrowRecord> resultPage = borrowRecordService.page(pageParam, queryWrapper);
+        Page<BorrowRecord> resultPage = service.page(pageParam, queryWrapper);
         List<BorrowRecord> records = resultPage.getRecords();
         
         if (!records.isEmpty()) {
@@ -53,7 +50,7 @@ public class BorrowRecordController {
     @PostMapping("/apply")
     public Result<Boolean> borrow(@RequestBody BorrowRecord record) {
         try {
-            return Result.success(borrowRecordService.borrowAsset(record));
+            return Result.success(service.borrowAsset(record));
         } catch (Exception e) {
             return Result.error(e.getMessage());
         }
@@ -62,7 +59,7 @@ public class BorrowRecordController {
     @PostMapping("/return/{id}")
     public Result<Boolean> returnAsset(@PathVariable Long id) {
         try {
-            return Result.success(borrowRecordService.returnAsset(id));
+            return Result.success(service.returnAsset(id));
         } catch (Exception e) {
             return Result.error(e.getMessage());
         }

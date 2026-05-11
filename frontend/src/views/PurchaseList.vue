@@ -34,32 +34,17 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import axios from 'axios'
-import { ElMessage } from 'element-plus'
+import { onMounted } from 'vue'
+import { useListData } from '../composables'
 
-const loading = ref(false)
-const tableData = ref([])
-const total = ref(0)
-const pageSize = ref(10)
-const currentPage = ref(1)
-
-const fetchData = async () => {
-  loading.value = true
-  try {
-    const res = await axios.get('/api/purchase/list', {
-      params: { page: currentPage.value, size: pageSize.value }
-    })
-    if (res.data.code === 200) {
-      tableData.value = res.data.data.records
-      total.value = res.data.data.total
-    }
-  } catch (error) {
-    ElMessage.error('获取数据失败')
-  } finally {
-    loading.value = false
-  }
-}
+const {
+  loading,
+  tableData,
+  total,
+  pageSize,
+  fetchData,
+  handlePageChange
+} = useListData('/api/purchase')
 
 const getStatusType = (status) => {
     const map = {
@@ -77,11 +62,6 @@ const getStatusText = (status) => {
         'REJECTED': '已拒绝'
     }
     return map[status] || status
-}
-
-const handlePageChange = (val) => {
-    currentPage.value = val
-    fetchData()
 }
 
 onMounted(() => {

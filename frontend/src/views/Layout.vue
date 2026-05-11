@@ -18,7 +18,7 @@
           <el-icon><Monitor /></el-icon>
           <template #title>资产列表</template>
         </el-menu-item>
-        <el-menu-item index="/users" v-if="user.role === 'ADMIN'">
+        <el-menu-item index="/users" v-if="isAdmin">
           <el-icon><User /></el-icon>
           <template #title>用户管理</template>
         </el-menu-item>
@@ -30,15 +30,15 @@
           <el-icon><Tools /></el-icon>
           <template #title>维修记录</template>
         </el-menu-item>
-        <el-menu-item index="/scraps" v-if="user.role === 'ADMIN'">
+        <el-menu-item index="/scraps" v-if="isAdmin">
           <el-icon><Delete /></el-icon>
           <template #title>报废记录</template>
         </el-menu-item>
-        <el-menu-item index="/purchases" v-if="user.role === 'ADMIN' || user.role === 'MANAGER'">
+        <el-menu-item index="/purchases" v-if="hasRole(['ADMIN', 'MANAGER'])">
           <el-icon><ShoppingCart /></el-icon>
           <template #title>采购申请</template>
         </el-menu-item>
-        <el-menu-item index="/statistics" v-if="user.role === 'ADMIN' || user.role === 'MANAGER'">
+        <el-menu-item index="/statistics" v-if="hasRole(['ADMIN', 'MANAGER'])">
           <el-icon><DataLine /></el-icon>
           <template #title>数据统计</template>
         </el-menu-item>
@@ -86,10 +86,11 @@
 import { ref, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { Expand, Fold, ArrowDown, Monitor, User, List, Tools, Delete, DataLine, ShoppingCart } from '@element-plus/icons-vue'
+import { usePermission } from '../composables'
 
 const router = useRouter()
 const route = useRoute()
-const user = JSON.parse(localStorage.getItem('user') || '{}')
+const { user, isAdmin, hasRole } = usePermission()
 const isCollapse = ref(false)
 
 const activeMenu = computed(() => route.path)
